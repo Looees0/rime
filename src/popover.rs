@@ -3,7 +3,7 @@
 //! dismissed by losing activation, so it needs no mouse hooks.
 
 use std::cell::{Cell, RefCell};
-use std::mem::size_of;
+use std::mem::{size_of, zeroed};
 use std::ptr::null_mut;
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -120,10 +120,13 @@ pub unsafe fn destroy() {
     });
 }
 
+/// Text is rasterised this many times larger than shown, then averaged down.
+const SUPERSAMPLE: i32 = 2;
+
 /// `Segoe UI Variable` where Windows has it, `Segoe UI` otherwise. `size` is in
-/// logical pixels.
+/// logical pixels. The font is `SUPERSAMPLE` times that, for `label_mask` only.
 pub unsafe fn ui_font(size: i32, weight: u32, dpi: u32) -> HFONT {
-    let height = -((size * dpi as i32 + 48) / 96);
+    let height = -((size * dpi as i32 + 48) / 96) * SUPERSAMPLE;
     let create = |face: &str| {
         CreateFontW(
             height,
@@ -143,38 +146,72 @@ pub unsafe fn ui_font(size: i32, weight: u32, dpi: u32) -> HFONT {
             wide(face).as_ptr(),
         )
     };
-    let wanted = "Segoe UI Variable Text";
-    let font = create(wanted);
-
-    // The font mapper silently substitutes missing faces, so ask what it chose.
-    let dc = CreateCompatibleDC(null_mut());
-    let old = SelectObject(dc, font);
-    let mut face = [0u16; 64];
-    GetTextFaceW(dc, face.len() as i32, face.as_mut_ptr());
-    SelectObject(dc, old);
-    DeleteDC(dc);
-    if String::from_utf16_lossy(&face).trim_end_matches('\0') == wanted {
-        return font;
+    // Heavier weights have faces of their own. Asking the regular face for them
+    // can make GDI embolden it by smearing, which clogs small letters.
+    let wanted: &[&str] = if weight >= FW_SEMIBOLD {
+        &["Segoe UI Variable Text Semibold", "Segoe UI Semibold"]
+    } else {
+        &["Segoe UI Variable Text"]
+    };
+    for &name in wanted {
+        let font = create(name);
+        // The font mapper silently substitutes missing faces, so ask what it chose.
+        let dc = CreateCompatibleDC(null_mut());
+        let old = SelectObject(dc, font);
+        let mut face = [0u16; 64];
+        GetTextFaceW(dc, face.len() as i32, face.as_mut_ptr());
+        SelectObject(dc, old);
+        DeleteDC(dc);
+        if String::from_utf16_lossy(&face).trim_end_matches('\0') == name {
+            return font;
+        }
+        DeleteObject(font);
     }
-    DeleteObject(font);
     create("Segoe UI")
 }
 
-/// Renders white text on a black DIB; its brightness is the glyph coverage.
-/// `align` is `DT_LEFT`, `DT_CENTER` or `DT_RIGHT`.
+/// The glyph coverage of one line of text, `w` by `h`, centred vertically.
+/// `align` is `DT_LEFT`, `DT_CENTER` or `DT_RIGHT`; `font` comes from `ui_font`.
 pub unsafe fn label_mask(text: &str, font: HFONT, w: i32, h: i32, align: u32) -> Vec<u8> {
-    let Some(mut surface) = Surface::new(w, h) else {
+    let (big_w, big_h) = (w * SUPERSAMPLE, h * SUPERSAMPLE);
+    // White text on black: brightness is coverage.
+    let Some(mut surface) = Surface::new(big_w, big_h) else {
         return Vec::new();
     };
     let old = SelectObject(surface.dc, font);
     SetBkMode(surface.dc, TRANSPARENT as i32);
     SetTextColor(surface.dc, 0x00FF_FFFF);
-    let mut r = RECT { left: 0, top: 0, right: w, bottom: h };
-    let flags = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | align;
-    DrawTextW(surface.dc, wide(text).as_ptr(), -1, &mut r, flags);
+
+    let text = wide(text);
+    let len = text.len() as i32 - 1; // without the terminator
+    let mut extent: SIZE = zeroed();
+    GetTextExtentPoint32W(surface.dc, text.as_ptr(), len, &mut extent);
+    let mut metrics: TEXTMETRICW = zeroed();
+    GetTextMetricsW(surface.dc, &mut metrics);
+    let x = match align {
+        DT_CENTER => (big_w - extent.cx) / 2,
+        DT_RIGHT => big_w - extent.cx,
+        _ => 0,
+    };
+    // The origin and the baseline go on whole output pixels, so that stems and
+    // baselines are not split between two of them.
+    let snap = |v: i32| v - v.rem_euclid(SUPERSAMPLE);
+    let y = snap((big_h - metrics.tmHeight) / 2 + metrics.tmAscent) - metrics.tmAscent;
+    TextOutW(surface.dc, snap(x), y, text.as_ptr(), len);
     GdiFlush();
     SelectObject(surface.dc, old);
-    surface.canvas().px.iter().map(|&p| (p >> 8) as u8).collect()
+
+    let px = surface.canvas().px;
+    let (n, stride) = (SUPERSAMPLE as usize, big_w as usize);
+    (0..(w * h) as usize)
+        .map(|i| {
+            let corner = i / w as usize * n * stride + i % w as usize * n;
+            let sum: u32 = (0..n * n).map(|k| (px[corner + k / n * stride + k % n] >> 8) & 0xFF).sum();
+            let a = sum / (n * n) as u32;
+            // A light gamma lift, or thin white strokes look worn on dark glass.
+            (a + a * (255 - a) / 1020) as u8
+        })
+        .collect()
 }
 
 impl State {

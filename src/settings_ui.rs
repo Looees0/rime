@@ -141,6 +141,8 @@ const SECTIONS: [(&str, &[(&str, Row)]); 3] = [
 /// A piece of static text, rendered once.
 struct Label {
     mask: Vec<u8>,
+    /// Heavier rendering, shown while a segment is selected.
+    selected: Option<Vec<u8>>,
     at: Frame,
     alpha: u8,
     /// Set for the captions of a segmented control.
@@ -262,15 +264,17 @@ unsafe fn build(dpi: u32, room: i32, backdrop: Backdrop) -> Option<Art> {
     let mut boxes = Painter::new(size.0, size.1);
 
     let title_font = ui_font(13, FW_SEMIBOLD, dpi);
-    let header_font = ui_font(11, FW_SEMIBOLD, dpi);
+    let header_font = ui_font(12, FW_SEMIBOLD, dpi);
     let row_font = ui_font(13, FW_NORMAL, dpi);
     let segment_font = ui_font(12, FW_NORMAL, dpi);
     let button_font = ui_font(11, FW_NORMAL, dpi);
+    let selected_font = ui_font(12, FW_SEMIBOLD, dpi);
 
     let mut labels = Vec::new();
-    let mut label = |text: &str, font: HFONT, at: Frame, align: u32, alpha: u8, segment, owner| {
+    let mut label = |text: &str, font: HFONT, at: Frame, align: u32, alpha: u8, segment: Option<Control>, owner| {
         let mask = label_mask(text, font, at.w, at.h, align);
-        labels.push(Label { mask, at, alpha, segment, owner });
+        let selected = segment.map(|_| label_mask(text, selected_font, at.w, at.h, align));
+        labels.push(Label { mask, selected, at, alpha, segment, owner });
     };
     let title = Frame { x: 0, y: 0, w: size.0, h: px(TITLE_H) };
     let close_inset = (title.h - px(CLOSE)) / 2;
@@ -290,7 +294,7 @@ unsafe fn build(dpi: u32, room: i32, backdrop: Backdrop) -> Option<Art> {
     let mut y = TITLE_H + TITLE_GAP;
     for (name, rows) in SECTIONS {
         let header = Frame { x: left, y: px(y), w: right - left, h: px(HEADER_H) };
-        label(name, header_font, header, DT_LEFT, 153, None, None);
+        label(name, header_font, header, DT_LEFT, 178, None, None);
         y += HEADER_H + HEADER_GAP;
         let top = px(y);
         let card = Frame { y: top, h: px(y + ROW_H * rows.len() as i32) - top, ..group }.shape(9.0 * s);
@@ -344,7 +348,7 @@ unsafe fn build(dpi: u32, room: i32, backdrop: Backdrop) -> Option<Art> {
         y += GAP;
     }
 
-    for font in [title_font, header_font, row_font, segment_font, button_font] {
+    for font in [title_font, header_font, row_font, segment_font, button_font, selected_font] {
         DeleteObject(font);
     }
     boxes.onto(&mut Canvas { px: &mut base, w: size.0, h: size.1 });
@@ -465,11 +469,12 @@ impl Art {
         layer.onto(&mut canvas);
 
         for l in &self.labels {
-            let alpha = match l.segment {
-                Some(id) if !is_on(id, &config, startup) => 180,
-                _ => l.alpha,
+            let (mask, alpha) = match (l.segment, &l.selected) {
+                (Some(id), Some(heavy)) if is_on(id, &config, startup) => (heavy, l.alpha),
+                (Some(_), _) => (&l.mask, 180),
+                _ => (&l.mask, l.alpha),
             };
-            ink_mask(&mut canvas, &l.mask, l.at.w, l.at.x, l.at.y, WHITE, fade(l.owner, alpha));
+            ink_mask(&mut canvas, mask, l.at.w, l.at.x, l.at.y, WHITE, fade(l.owner, alpha));
         }
 
         let at = self.readout;
