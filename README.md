@@ -4,7 +4,7 @@ A lightweight, native Windows 11 desktop winter & Christmas overlay written in R
 
 https://github.com/user-attachments/assets/6e354b53-4a21-48b8-bce5-3d66b079ceda
 
-<img width="1920" height="1031" alt="rime Liquid Glass Settings UI" src="https://github.com/user-attachments/assets/4395d9a4-98db-4b91-8336-4a7b0bef1a79" />
+<img width="1920" height="1032" alt="RvRvpnGui_TThUeNQPwA" src="https://github.com/user-attachments/assets/2252d45b-bc54-4187-8c14-0db67e532072" />
 
 ## Highlights
 
