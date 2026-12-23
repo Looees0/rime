@@ -1,4 +1,4 @@
-# xmas-overlay
+# rime
 
 A lightweight, native Windows 11 desktop winter & Christmas overlay written in Rust (`windows-sys` + `tiny-skia`). Zero Electron, zero WebView, and zero external image assets.
 
