@@ -10,9 +10,12 @@ use windows_sys::Win32::System::Registry::*;
 
 use crate::wide;
 
-const FILE: &str = "xmas-overlay.cfg";
+const FILE: &str = "rime.cfg";
+/// Names used before the app was renamed, still honoured once.
+const OLD_FILE: &str = "xmas-overlay.cfg";
+const OLD_RUN_VALUE: &str = "XmasOverlay";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const RUN_VALUE: &str = "XmasOverlay";
+const RUN_VALUE: &str = "Rime";
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Lights {
@@ -181,9 +184,9 @@ impl Config {
 static CURRENT: AtomicU32 = AtomicU32::new(0);
 
 /// Next to the exe, then the fallback for read-only install folders.
-fn paths() -> impl Iterator<Item = PathBuf> {
-    let beside = std::env::current_exe().ok().map(|exe| exe.with_file_name(FILE));
-    let roaming = std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(FILE));
+fn paths(file: &'static str) -> impl Iterator<Item = PathBuf> {
+    let beside = std::env::current_exe().ok().map(|exe| exe.with_file_name(file));
+    let roaming = std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(file));
     beside.into_iter().chain(roaming)
 }
 
@@ -191,12 +194,27 @@ fn paths() -> impl Iterator<Item = PathBuf> {
 pub fn load() {
     // The most recently written file wins: a stale read-only copy beside the
     // exe must not shadow newer settings in `%APPDATA%`.
-    let newest = paths()
-        .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
-        .max_by_key(|&(written, _)| written);
+    let newest = |file| {
+        paths(file)
+            .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
+            .max_by_key(|&(written, _)| written)
+    };
+    // Settings saved under the old name count until there is a new file.
+    let newest = newest(FILE).or_else(|| newest(OLD_FILE));
     let text = newest.and_then(|(_, path)| std::fs::read_to_string(path).ok());
     let config = text.map_or_else(Config::default, |text| Config::parse(&text));
     CURRENT.store(config.pack(), Relaxed);
+    migrate_startup_entry();
+}
+
+/// Moves an autostart entry made under the old name over to this exe.
+fn migrate_startup_entry() {
+    let (key, old) = (wide(RUN_KEY), wide(OLD_RUN_VALUE));
+    // Deleting succeeds only if the old entry was there.
+    // SAFETY: both strings are nul-terminated and outlive the call.
+    if unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), old.as_ptr()) } == 0 {
+        set_launch_at_startup(true);
+    }
 }
 
 pub fn current() -> Config {
@@ -222,7 +240,7 @@ pub fn preview(change: impl FnOnce(&mut Config)) {
 pub fn save() {
     let text = current().serialize();
     // Stops at the first location that accepts the file.
-    paths().any(|path| std::fs::write(path, &text).is_ok());
+    paths(FILE).any(|path| std::fs::write(path, &text).is_ok());
 }
 
 // ---------------------------------------------------------------- startup

@@ -195,7 +195,7 @@ pub unsafe fn open() {
             SetForegroundWindow(current);
             return;
         }
-        let (hwnd, backdrop) = glass::create("XmasOverlaySettings", Some(settings_proc));
+        let (hwnd, backdrop) = glass::create("RimeSettings", Some(settings_proc));
         if hwnd.is_null() {
             return;
         }
@@ -205,6 +205,10 @@ pub unsafe fn open() {
             return;
         };
         let (w, h) = (art.surface.w, art.surface.h);
+        SetWindowTextW(hwnd, crate::wide("rime Settings").as_ptr());
+        for (kind, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            SendMessageW(hwnd, WM_SETICON, kind as WPARAM, crate::app_icon(metric) as LPARAM);
+        }
         *s.art.borrow_mut() = Some(art);
         s.hwnd.set(hwnd);
         s.backdrop.set(backdrop);
@@ -228,6 +232,10 @@ pub unsafe fn destroy() {
         s.end_drag();
         let hwnd = s.hwnd.replace(null_mut());
         if !hwnd.is_null() {
+            // `WM_SETICON` hands back the icon it replaces.
+            for kind in [ICON_SMALL, ICON_BIG] {
+                DestroyIcon(SendMessageW(hwnd, WM_SETICON, kind as WPARAM, 0) as HICON);
+            }
             DestroyWindow(hwnd);
             s.art.borrow_mut().take();
         }

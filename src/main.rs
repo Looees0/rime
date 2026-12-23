@@ -5,7 +5,6 @@
 mod config;
 mod desktop;
 mod glass;
-mod manifest;
 mod popover;
 mod quick_menu;
 mod renderer;
@@ -79,7 +78,7 @@ fn main() {
         config::load();
         TASKBAR_CREATED.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Relaxed);
 
-        let tray = create_window("XmasOverlayTray", Some(tray_proc), 0, 0, null_mut());
+        let tray = create_window("RimeTray", Some(tray_proc), 0, 0, null_mut());
         if tray.is_null() {
             return;
         }
@@ -142,31 +141,21 @@ unsafe fn add_tray_icon(hwnd: HWND) {
     let mut data = tray_data(hwnd);
     data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     data.uCallbackMessage = WM_TRAY;
-    data.hIcon = make_icon(GetSystemMetrics(SM_CXSMICON).max(16));
-    for (dst, src) in data.szTip.iter_mut().zip(wide("Christmas Overlay")) {
+    data.hIcon = app_icon(SM_CXSMICON);
+    for (dst, src) in data.szTip.iter_mut().zip(wide("rime")) {
         *dst = src;
     }
     Shell_NotifyIconW(NIM_ADD, &data);
     DestroyIcon(data.hIcon); // the shell keeps its own copy
 }
 
-unsafe fn make_icon(size: i32) -> HICON {
-    let pixels = renderer::tray_icon(size as u32);
-    let color = CreateBitmap(size, size, 1, 32, pixels.as_ptr().cast());
-    // 1bpp AND mask, rows padded to 16 bits; all zero because alpha is used.
-    let mask_bits = vec![0u8; (((size + 15) / 16) * 2 * size) as usize];
-    let mask = CreateBitmap(size, size, 1, 1, mask_bits.as_ptr().cast());
-    let info = ICONINFO {
-        fIcon: 1,
-        xHotspot: 0,
-        yHotspot: 0,
-        hbmMask: mask,
-        hbmColor: color,
-    };
-    let icon = CreateIconIndirect(&info);
-    DeleteObject(color);
-    DeleteObject(mask);
-    icon
+/// The exe's own icon (resource 1, see `build.rs`) at the size of a system
+/// metric such as `SM_CXSMICON`. The caller destroys it.
+unsafe fn app_icon(metric: SYSTEM_METRICS_INDEX) -> HICON {
+    let size = GetSystemMetrics(metric);
+    let instance = GetModuleHandleW(null());
+    // An integer resource id travels in place of the name pointer.
+    LoadImageW(instance, 1 as *const u16, IMAGE_ICON, size, size, LR_DEFAULTCOLOR)
 }
 
 /// The native menu of the tray icon.

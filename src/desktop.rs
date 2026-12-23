@@ -166,11 +166,11 @@ impl Overlay {
         let mut host = wallpaper_worker();
         let mut hwnd = null_mut();
         if !host.is_null() {
-            hwnd = create_window("XmasOverlay", Some(hosted_proc), ex, WS_CHILD, host);
+            hwnd = create_window("Rime", Some(hosted_proc), ex, WS_CHILD, host);
         }
         if hwnd.is_null() {
             host = null_mut();
-            hwnd = create_pinned("XmasOverlayPinned", Some(pinned_proc), WS_EX_TRANSPARENT);
+            hwnd = create_pinned("RimePinned", Some(pinned_proc), WS_EX_TRANSPARENT);
         }
         if hwnd.is_null() {
             return None;

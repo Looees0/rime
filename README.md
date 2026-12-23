@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/6e354b53-4a21-48b8-bce5-3d66b079ceda
 
 ## Download & Run
 
-1. Download `xmas-overlay.exe` from the [Releases](../../releases/latest) page.
+1. Download `rime.exe` from the [Releases](../../releases/latest) page.
 2. Place it in a permanent folder and double-click to run.
 3. Hover the very top-center edge of your desktop to reveal the quick menu pill (or right-click the system tray icon).
 
@@ -32,4 +32,6 @@ https://github.com/user-attachments/assets/6e354b53-4a21-48b8-bce5-3d66b079ceda
 Requires [Rust](https://rustup.rs/) on Windows:
 
 ```powershell
+git clone https://github.com/Looees0/rime.git
+cd rime
 cargo build --release

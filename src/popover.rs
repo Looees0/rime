@@ -75,7 +75,7 @@ pub unsafe fn open(centre: i32, top: i32, dpi: u32) {
         quick_menu::menu_closed();
         return;
     };
-    let (hwnd, backdrop) = glass::create("XmasOverlayPopover", Some(popover_proc));
+    let (hwnd, backdrop) = glass::create("RimePopover", Some(popover_proc));
     if hwnd.is_null() {
         quick_menu::menu_closed();
         return;

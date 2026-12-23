@@ -1693,28 +1693,6 @@ pub fn speck(r: f32, soft: f32, s: f32) -> Sprite {
     })
 }
 
-/// 32bpp BGRA pixels with straight alpha, as `CreateIconIndirect` expects.
-pub fn tray_icon(size: u32) -> Vec<u32> {
-    let mut map = Pixmap::new(size, size).expect("icon allocation");
-    let t = Transform::from_scale(size as f32 / 32.0, size as f32 / 32.0);
-    line(&mut map, t, &[(16.0, 26.0), (16.0, 31.0)], [92, 56, 34], 4.0);
-    for (apex, base, half) in [(13.0, 28.0, 14.0), (8.0, 20.0, 11.0), (4.0, 13.0, 8.0)] {
-        let points = [(16.0, apex), (16.0 + half, base), (16.0 - half, base)];
-        fill(&mut map, t, polyline(&points, true), &solid([40, 170, 85], 255));
-    }
-    star(&mut map, t, 16.0, 6.0, 6.0);
-    for (x, y, c) in [(12.0, 17.0, CRIMSON), (20.0, 23.0, GOLD), (10.0, 25.0, ICE)] {
-        circle(&mut map, t, x, y, 2.2, c, 255);
-    }
-    map.pixels()
-        .iter()
-        .map(|p| {
-            let c = p.demultiply();
-            u32::from_le_bytes([c.blue(), c.green(), c.red(), c.alpha()])
-        })
-        .collect()
-}
-
 /// Rounded rectangle; `r` is the corner radius.
 #[inline(never)]
 fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {

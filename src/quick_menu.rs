@@ -74,7 +74,7 @@ pub unsafe fn anchor(base: HWND) {
     let created = IsWindow(hwnd) == 0;
     if created {
         // Missing at first, and again after an Explorer restart.
-        hwnd = desktop::create_pinned("XmasOverlayHandle", Some(handle_proc), 0);
+        hwnd = desktop::create_pinned("RimeHandle", Some(handle_proc), 0);
         HITBOX.store(hwnd as isize, Relaxed);
         if hwnd.is_null() {
             return;
