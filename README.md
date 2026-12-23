@@ -19,6 +19,13 @@ https://github.com/user-attachments/assets/6e354b53-4a21-48b8-bce5-3d66b079ceda
   - **Winter Mode** (snow & atmosphere only), subtle **Aurora**, **Frosted Corners**, **Cursor Wind**, **Day/Night Glow**, and **Shooting Stars**.
   - **30 / 60 FPS** toggle, hardware-composited **Opacity** slider, and optional **Launch at Startup**.
 
+## Controls
+
+The controls stay hidden out of the way during normal use:
+
+- **Quick Menu (top-center):** Move your cursor to the very top-center edge of the desktop to reveal the floating Liquid Glass quick menu pill.
+- **System Tray:** Right-click the `rime` icon in the Windows system tray to access controls or open the full **Overlay Settings** window.
+
 ## Download & Run
 
 1. Download `rime.exe` from the [Releases](../../releases/latest) page.
@@ -32,6 +39,7 @@ https://github.com/user-attachments/assets/6e354b53-4a21-48b8-bce5-3d66b079ceda
 Requires [Rust](https://rustup.rs/) on Windows:
 
 ```powershell
-git clone https://github.com/Looees0/rime.git
+git clone [https://github.com/Looees0/rime.git](https://github.com/Looees0/rime.git)
 cd rime
 cargo build --release
+```
