@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use windows_sys::Win32::System::Registry::*;
 
@@ -64,6 +64,7 @@ pub struct Config {
     pub aurora: bool,
     pub frost: bool,
     pub fps: u32,
+    pub auto_update: bool,
 }
 
 impl Default for Config {
@@ -82,6 +83,7 @@ impl Default for Config {
             aurora: false,
             frost: false,
             fps: FRAME_RATES[0],
+            auto_update: true,
         }
     }
 }
@@ -102,6 +104,7 @@ impl Config {
                 "unlimited_snow_height" => c.unlimited_snow_height = flag(c.unlimited_snow_height),
                 "aurora" => c.aurora = flag(c.aurora),
                 "frost" => c.frost = flag(c.frost),
+                "auto_update" => c.auto_update = flag(c.auto_update),
                 "opacity" => c.opacity = value.parse().map_or(c.opacity, |v: u32| v.clamp(MIN_OPACITY, 100)),
                 "frame_rate" => c.fps = value.parse().ok().filter(|v| FRAME_RATES.contains(v)).unwrap_or(c.fps),
                 "corner_scene" => {
@@ -141,6 +144,8 @@ impl Config {
             ("snow_shoveler", self.shoveler.to_string()),
             ("unlimited_snow_height", self.unlimited_snow_height.to_string()),
             ("frame_rate", self.fps.to_string()),
+            ("auto_update", self.auto_update.to_string()),
+            ("last_update_check", last_update_check().to_string()),
         ]
         .map(|(key, value)| format!("{key}={value}\r\n"))
         .concat()
@@ -160,6 +165,7 @@ impl Config {
             | self.opacity << 13
             | (self.shoveler as u32) << 20
             | (self.unlimited_snow_height as u32) << 21
+            | (self.auto_update as u32) << 22
     }
 
     fn unpack(bits: u32) -> Config {
@@ -177,11 +183,24 @@ impl Config {
             opacity: bits >> 13 & 127,
             shoveler: bits & (1 << 20) != 0,
             unlimited_snow_height: bits & (1 << 21) != 0,
+            auto_update: bits & (1 << 22) != 0,
         }
     }
 }
 
 static CURRENT: AtomicU32 = AtomicU32::new(0);
+/// Unix time of the last answered update check. Kept in the same file as the
+/// settings, but too big to pack with them.
+static LAST_UPDATE_CHECK: AtomicU64 = AtomicU64::new(0);
+
+pub fn last_update_check() -> u64 {
+    LAST_UPDATE_CHECK.load(Relaxed)
+}
+
+/// Does not write the file; the main thread does that, see `save`.
+pub fn set_last_update_check(at: u64) {
+    LAST_UPDATE_CHECK.store(at, Relaxed);
+}
 
 /// Next to the exe, then the fallback for read-only install folders.
 fn paths(file: &'static str) -> impl Iterator<Item = PathBuf> {
@@ -202,7 +221,10 @@ pub fn load() {
     // Settings saved under the old name count until there is a new file.
     let newest = newest(FILE).or_else(|| newest(OLD_FILE));
     let text = newest.and_then(|(_, path)| std::fs::read_to_string(path).ok());
-    let config = text.map_or_else(Config::default, |text| Config::parse(&text));
+    let text = text.unwrap_or_default();
+    let checked = text.lines().find_map(|line| line.strip_prefix("last_update_check="));
+    set_last_update_check(checked.and_then(|at| at.trim().parse().ok()).unwrap_or(0));
+    let config = Config::parse(&text);
     CURRENT.store(config.pack(), Relaxed);
     migrate_startup_entry();
 }

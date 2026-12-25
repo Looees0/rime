@@ -11,6 +11,7 @@ mod renderer;
 mod settings_ui;
 mod shoveler;
 mod snowdrift;
+mod updater;
 
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
@@ -54,6 +55,8 @@ static SANTA: AtomicBool = AtomicBool::new(false);
 static SHOVELER: AtomicBool = AtomicBool::new(false);
 static CLEAR_SNOW: AtomicBool = AtomicBool::new(false);
 static QUIT: AtomicBool = AtomicBool::new(false);
+/// An update is installed: start the new exe once this one has shut down.
+static RESTART: AtomicBool = AtomicBool::new(false);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 /// Set once the render thread can receive messages.
 static RENDER_THREAD: AtomicU32 = AtomicU32::new(0);
@@ -75,7 +78,10 @@ fn wide(s: &str) -> Vec<u16> {
 fn main() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let Some(instance) = claim_instance() else { return };
         config::load();
+        // Passed on by an update, so that a paused overlay stays paused.
+        PAUSED.store(std::env::args().any(|arg| arg == "--paused"), Relaxed);
         TASKBAR_CREATED.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Relaxed);
 
         let tray = create_window("RimeTray", Some(tray_proc), 0, 0, null_mut());
@@ -86,6 +92,7 @@ fn main() {
 
         let tray_id = tray as isize; // pointers cannot cross threads
         let render = thread::spawn(move || render_loop(tray_id as HWND));
+        updater::start(tray);
 
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -99,7 +106,28 @@ fn main() {
         quick_menu::destroy();
         let _ = render.join();
         Shell_NotifyIconW(NIM_DELETE, &tray_data(tray));
+        CloseHandle(instance);
+        if RESTART.load(Relaxed) {
+            updater::relaunch(PAUSED.load(Relaxed));
+        }
     }
+}
+
+/// Holds the mutex that keeps a second copy from running. An instance that is
+/// restarting or exiting gets a few seconds to let go of it.
+unsafe fn claim_instance() -> Option<HANDLE> {
+    let name = wide("Local\\rime-single-instance");
+    for _ in 0..30 {
+        let mutex = CreateMutexW(null(), 0, name.as_ptr());
+        if !mutex.is_null() {
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return Some(mutex);
+            }
+            CloseHandle(mutex);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    None
 }
 
 /// Creates a zero-sized hidden window; registering a class twice is harmless.
@@ -215,6 +243,14 @@ unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         0
     } else if msg == WM_ANCHOR {
         quick_menu::anchor(wp as HWND);
+        0
+    } else if msg == updater::WM_UPDATE_CHECKED {
+        config::save();
+        0
+    } else if msg == updater::WM_UPDATE_READY {
+        RESTART.store(true, Relaxed);
+        EndMenu(); // the tray menu, if open, would hold up the exit
+        PostQuitMessage(0);
         0
     } else if msg == TASKBAR_CREATED.load(Relaxed) {
         add_tray_icon(hwnd); // Explorer restarted

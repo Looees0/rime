@@ -15,7 +15,7 @@ use crate::config::{self, Config, CORNERS, FRAME_RATES, LIGHTS, MIN_OPACITY, SNO
 use crate::glass::{self, Backdrop};
 use crate::popover::{label_mask, ui_font};
 use crate::renderer::{glass_art, hairline, ink_mask, Canvas, Frame, Painter, Rgb, Shape};
-use crate::{desktop, run_command, Surface, ID_CLEAR_SNOW};
+use crate::{desktop, run_command, updater, Surface, ID_CLEAR_SNOW};
 
 /// windows-sys files this one under the common controls.
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -28,7 +28,7 @@ const ACCENT: (Rgb, Rgb) = ([30, 136, 255], [10, 132, 255]);
 // Logical sizes.
 const WIDTH: i32 = 350;
 /// Least distance to the top and bottom of the screen.
-const MARGIN: i32 = 24;
+const MARGIN: i32 = 16;
 const PAD: i32 = 12;
 /// Distance of text and controls from the edges of their card.
 const INSET: i32 = 12;
@@ -62,6 +62,7 @@ enum Flag {
     Shoveler,
     Unlimited,
     Startup,
+    AutoUpdate,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -134,7 +135,11 @@ const SECTIONS: [(&str, &[(&str, Row)]); 3] = [
     ),
     (
         "System",
-        &[("Frame Rate", Row::Segment(Choice::FrameRate)), ("Launch at Startup", Row::Toggle(Flag::Startup))],
+        &[
+            ("Frame Rate", Row::Segment(Choice::FrameRate)),
+            ("Launch at Startup", Row::Toggle(Flag::Startup)),
+            ("Auto-Update", Row::Toggle(Flag::AutoUpdate)),
+        ],
     ),
 ];
 
@@ -369,6 +374,7 @@ fn is_on(control: Control, config: &Config, startup: bool) -> bool {
             Flag::Shoveler => config.shoveler,
             Flag::Unlimited => config.unlimited_snow_height,
             Flag::Startup => startup,
+            Flag::AutoUpdate => config.auto_update,
         },
         Control::Segment(choice, i) => match choice {
             Choice::Corner => config.corner == CORNERS[i].0,
@@ -562,6 +568,10 @@ impl State {
                 Flag::Startup => {
                     config::set_launch_at_startup(!self.startup.get());
                     self.startup.set(config::launches_at_startup());
+                }
+                Flag::AutoUpdate => {
+                    config::update(|c| c.auto_update = !c.auto_update);
+                    updater::wake();
                 }
             },
             Control::Segment(choice, i) => match choice {
