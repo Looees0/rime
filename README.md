@@ -34,6 +34,10 @@ The controls stay hidden out of the way during normal use:
 
 > **Windows SmartScreen Note:** Because the binary is not code-signed with a paid certificate, Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or build directly from source below.
 
+## Updates
+
+From version 1.2.0, `rime` checks this repository's latest [GitHub release](../../releases/latest) once a day. When there is a newer version, it downloads `rime.exe`, verifies it and restarts into it. To turn this off, open **Settings** and switch off **Auto-Update**. Versions before 1.2.0 need one manual download.
+
 ## Build from Source
 
 Requires [Rust](https://rustup.rs/) on Windows:
